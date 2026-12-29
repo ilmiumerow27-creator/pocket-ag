@@ -309,6 +309,7 @@ lock = box(7, 4, 7) | move(0, 13, 12) | mat("gold", color=(0.98, 0.84, 0.26), me
   let lastRuntimeError = null;
   let abortController = null;
   let isRunning = false;
+  let runStartedAt = 0;
 
   function persistProjects() {
     const proj = currentProject();
@@ -1434,6 +1435,7 @@ addEventListener('resize', () => {
 
   function setRunning(running) {
     isRunning = running;
+    if (running) runStartedAt = Date.now();
     el.sendBtn.classList.toggle('hidden', running);
     el.stopBtn.classList.toggle('hidden', !running);
     el.promptInput.disabled = running;
@@ -1620,7 +1622,11 @@ addEventListener('resize', () => {
   });
 
   el.stopBtn.addEventListener('click', () => {
-    if (abortController) abortController.abort();
+    if (!abortController) return;
+    // Защита от случайного двойного тапа после отправки (первые 1.5 сек)
+    if (Date.now() - runStartedAt < 1500) return;
+    if (!confirm('Остановить текущую генерацию?')) return;
+    abortController.abort();
   });
 
   // Init
