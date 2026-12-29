@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.ilmiumerow27_creator.twa",
+        "sha256_cert_fingerprints": ["27:2C:2A:32:C4:74:37:CA:F9:3E:29:81:C5:6A:D3:7F:3B:57:C0:8A:E5:2C:D0:5A:00:1E:19:44:28:F0:6E:AB"]
+      }
+    }]

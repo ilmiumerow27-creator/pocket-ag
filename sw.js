@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pocket-ag-v4';
+const CACHE_NAME = 'pocket-ag-v5';
 const APP_SHELL = [
   './',
   './index.html',

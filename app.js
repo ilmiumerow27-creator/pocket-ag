@@ -5,6 +5,8 @@
     settings: 'pocket_ag_settings_v1',
     files: 'pocket_ag_files_v1',
     chat: 'pocket_ag_chat_v1',
+    projects: 'pocket_ag_projects_v1',
+    activeProject: 'pocket_ag_active_project_v1',
   };
 
   // Модели из белого списка apils.in (точные ID из GET /v1/models)
@@ -143,11 +145,40 @@ loop();`,
     },
   };
 
-  const DEFAULT_SCULTA_SCRIPT = `units("mm")
-body = box(36, 44, 18) | bevel(vertical, 3) | mat("armor", color=(0.18, 0.42, 0.78), metallic=0.6, roughness=0.35)
+  const SCULTA_PRESETS = {
+    robot: `units("mm")
+body = box(36, 44, 18) | bevel(vertical, 3) | mat("armor", color=(0.18, 0.45, 0.85), metallic=0.6, roughness=0.35)
 turret = cyl(12, 10, z0=18) | mat("turret", color=(0.24, 0.28, 0.36), metallic=0.8, roughness=0.25)
-cannon_l = cyl(3, 24, z0=9) | move(-21, 8, 0) | mat("steel", color=(0.78, 0.84, 0.92), metallic=0.9, roughness=0.2)
-cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0.92), metallic=0.9, roughness=0.2)`;
+cannon_l = cyl(3, 24, z0=8) | move(-21, 8, 0) | mat("steel", color=(0.78, 0.84, 0.92), metallic=0.9, roughness=0.2)
+cannon_r = cyl(3, 24, z0=8) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0.92), metallic=0.9, roughness=0.2)
+bumper = box(34, 8, 8) | move(0, 26, 2) | mat("accent", color=(0.95, 0.65, 0.12), metallic=0.4, roughness=0.4)`,
+    tank: `units("mm")
+hull = box(40, 56, 14) | bevel(vertical, 2) | mat("olive", color=(0.28, 0.38, 0.24), metallic=0.35, roughness=0.6)
+track_l = box(9, 58, 12) | move(-24, 0, -2) | mat("dark", color=(0.16, 0.17, 0.2), metallic=0.4, roughness=0.7)
+track_r = box(9, 58, 12) | move(24, 0, -2) | mat("dark", color=(0.16, 0.17, 0.2), metallic=0.4, roughness=0.7)
+turret = box(26, 28, 11, z0=14) | bevel(vertical, 3) | mat("olive2", color=(0.34, 0.44, 0.29), metallic=0.35, roughness=0.55)
+barrel = cyl(2.6, 36) | rot(90, 0, 0) | move(0, 32, 19) | mat("steel", color=(0.6, 0.64, 0.7), metallic=0.85, roughness=0.25)`,
+    turret: `units("mm")
+base = cyl(18, 8) | mat("base", color=(0.22, 0.25, 0.32), metallic=0.7, roughness=0.4)
+stem = cyl(9, 14, z0=8) | mat("mid", color=(0.32, 0.36, 0.44), metallic=0.75, roughness=0.35)
+head = box(22, 26, 14, z0=20) | bevel(vertical, 2) | mat("head", color=(0.82, 0.28, 0.24), metallic=0.45, roughness=0.35)
+gun_l = cyl(2.2, 24) | rot(90, 0, 0) | move(-6, 22, 27) | mat("steel", color=(0.8, 0.85, 0.9), metallic=0.9, roughness=0.2)
+gun_r = cyl(2.2, 24) | rot(90, 0, 0) | move(6, 22, 27) | mat("steel", color=(0.8, 0.85, 0.9), metallic=0.9, roughness=0.2)`,
+    heli: `units("mm")
+fuselage = box(20, 44, 16) | bevel(vertical, 4) | mat("body", color=(0.2, 0.52, 0.72), metallic=0.5, roughness=0.35)
+tail = box(7, 34, 7) | move(0, -34, 6) | mat("body2", color=(0.16, 0.4, 0.58), metallic=0.5, roughness=0.4)
+fin = box(4, 10, 14) | move(0, -48, 12) | mat("accent", color=(0.95, 0.6, 0.15), metallic=0.4, roughness=0.4)
+mast = cyl(2.5, 8, z0=16) | mat("dark", color=(0.2, 0.22, 0.28), metallic=0.8, roughness=0.3)
+rotor_a = box(72, 4, 1.5, z0=24) | mat("blade", color=(0.15, 0.18, 0.24), metallic=0.6, roughness=0.3)
+rotor_b = box(4, 72, 1.5, z0=24) | mat("blade", color=(0.15, 0.18, 0.24), metallic=0.6, roughness=0.3)`,
+    chest: `units("mm")
+base = box(34, 24, 16) | bevel(vertical, 2) | mat("wood", color=(0.55, 0.34, 0.16), metallic=0.1, roughness=0.7)
+lid = box(36, 26, 8, z0=16) | bevel(vertical, 2) | mat("wood2", color=(0.62, 0.39, 0.18), metallic=0.1, roughness=0.65)
+band_l = box(3, 27, 25) | move(-11, 0, 0) | mat("gold", color=(0.95, 0.78, 0.2), metallic=0.9, roughness=0.25)
+band_r = box(3, 27, 25) | move(11, 0, 0) | mat("gold", color=(0.95, 0.78, 0.2), metallic=0.9, roughness=0.25)
+lock = box(7, 4, 7) | move(0, 13, 12) | mat("gold", color=(0.98, 0.84, 0.26), metallic=0.95, roughness=0.2)`,
+  };
+  const DEFAULT_SCULTA_SCRIPT = SCULTA_PRESETS.robot;
 
   const AGENT_TOOLS = [
     {
@@ -255,17 +286,39 @@ cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0
   // Миграция старых slug-идентификаторов моделей apils.in
   if (settings.primary?.model === 'qwen-3.8-max') settings.primary.model = 'qwen3.8-max';
   if (settings.primary?.model === 'claude-haiku-5.5') settings.primary.model = 'claude-haiku-5-5';
-  let files = loadJSON(STORAGE_KEYS.files, { ...DEFAULT_FILES });
-  let chat = loadJSON(STORAGE_KEYS.chat, [
+  // Multi-project state (с авто-миграцией старого одиночного проекта)
+  const DEFAULT_CHAT = [
     {
       role: 'system',
       text: 'Привет! Это Pocket Antigravity. Нажми ⚙ вверху, вставь ключ apils.in и (по желанию) резервные ключи Google AI Studio — и опиши игру или правку.',
     },
-  ]);
+  ];
+  let projects = loadJSON(STORAGE_KEYS.projects, null);
+  if (!Array.isArray(projects) || projects.length === 0) {
+    const legacyFiles = loadJSON(STORAGE_KEYS.files, { ...DEFAULT_FILES });
+    const legacyChat = loadJSON(STORAGE_KEYS.chat, DEFAULT_CHAT);
+    projects = [{ id: 'proj_1', name: 'Моя игра', files: legacyFiles, chat: legacyChat }];
+    saveJSON(STORAGE_KEYS.projects, projects);
+  }
+  let activeProjectId = localStorage.getItem(STORAGE_KEYS.activeProject) || projects[0].id;
+  if (!projects.some((p) => p.id === activeProjectId)) activeProjectId = projects[0].id;
+  const currentProject = () => projects.find((p) => p.id === activeProjectId) || projects[0];
+  let files = currentProject().files;
+  let chat = currentProject().chat;
   let activeFile = Object.keys(files)[0] || 'index.html';
   let lastRuntimeError = null;
   let abortController = null;
   let isRunning = false;
+
+  function persistProjects() {
+    const proj = currentProject();
+    proj.files = files;
+    proj.chat = chat.map((m) => (m.imageUrl ? { ...m, imageUrl: undefined } : m));
+    saveJSON(STORAGE_KEYS.projects, projects);
+    localStorage.setItem(STORAGE_KEYS.activeProject, proj.id);
+    // Совместимость со старыми ключами
+    saveJSON(STORAGE_KEYS.files, files);
+  }
 
   // DOM
   const $ = (id) => document.getElementById(id);
@@ -295,9 +348,14 @@ cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0
     scultaGlbBtn: $('scultaGlbBtn'),
     scultaStlBtn: $('scultaStlBtn'),
     scultaPreviewImg: $('scultaPreviewImg'),
+    scultaViewerFrame: $('scultaViewerFrame'),
     scultaPlaceholder: $('scultaPlaceholder'),
     scultaStats: $('scultaStats'),
     scultaEditor: $('scultaEditor'),
+    projectSelect: $('projectSelect'),
+    newProjectBtn: $('newProjectBtn'),
+    renameProjectBtn: $('renameProjectBtn'),
+    deleteProjectBtn: $('deleteProjectBtn'),
     fileList: $('fileList'),
     activeFileName: $('activeFileName'),
     fileEditor: $('fileEditor'),
@@ -464,11 +522,74 @@ cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0
   function pushChat(role, text, meta, imageUrl) {
     chat.push({ role, text, meta, imageUrl });
     if (chat.length > 60) chat = chat.slice(-60);
-    // Не пишем тяжёлые data-URL картинок в localStorage, чтобы не переполнить лимит
-    const toSave = chat.map((m) => (m.imageUrl ? { ...m, imageUrl: undefined } : m));
-    saveJSON(STORAGE_KEYS.chat, toSave);
+    persistProjects();
     renderChat();
   }
+
+  // Projects UI
+  function renderProjects() {
+    el.projectSelect.innerHTML = '';
+    for (const p of projects) {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = `🎮 ${p.name}`;
+      if (p.id === activeProjectId) opt.selected = true;
+      el.projectSelect.appendChild(opt);
+    }
+  }
+
+  function switchProject(id) {
+    const next = projects.find((p) => p.id === id);
+    if (!next) return;
+    persistProjects();
+    activeProjectId = next.id;
+    files = next.files;
+    chat = next.chat;
+    activeFile = Object.keys(files)[0] || 'index.html';
+    el.scultaEditor.value = files['model.sculta'] || DEFAULT_SCULTA_SCRIPT;
+    localStorage.setItem(STORAGE_KEYS.activeProject, activeProjectId);
+    renderProjects();
+    renderChat();
+    renderFiles();
+    renderPreview();
+  }
+
+  el.projectSelect.addEventListener('change', () => switchProject(el.projectSelect.value));
+
+  el.newProjectBtn.addEventListener('click', () => {
+    const name = prompt('Название новой игры:', `Игра ${projects.length + 1}`);
+    if (!name || !name.trim()) return;
+    const id = 'proj_' + Date.now();
+    projects.push({
+      id,
+      name: name.trim(),
+      files: { ...DEFAULT_FILES },
+      chat: [...DEFAULT_CHAT],
+    });
+    saveJSON(STORAGE_KEYS.projects, projects);
+    switchProject(id);
+  });
+
+  el.renameProjectBtn.addEventListener('click', () => {
+    const proj = currentProject();
+    const name = prompt('Новое название игры:', proj.name);
+    if (!name || !name.trim()) return;
+    proj.name = name.trim();
+    persistProjects();
+    renderProjects();
+  });
+
+  el.deleteProjectBtn.addEventListener('click', () => {
+    if (projects.length <= 1) {
+      alert('Нельзя удалить единственный проект.');
+      return;
+    }
+    const proj = currentProject();
+    if (!confirm(`Удалить проект «${proj.name}»?`)) return;
+    projects = projects.filter((p) => p.id !== proj.id);
+    saveJSON(STORAGE_KEYS.projects, projects);
+    switchProject(projects[0].id);
+  });
 
   // Files UI
   function renderFiles() {
@@ -492,7 +613,7 @@ cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0
   el.saveFileBtn.addEventListener('click', () => {
     if (!activeFile) return;
     files[activeFile] = el.fileEditor.value;
-    saveJSON(STORAGE_KEYS.files, files);
+    persistProjects();
     showStatus(`Сохранено: ${activeFile}`);
     setTimeout(() => { if (!isRunning) showStatus(''); }, 1500);
   });
@@ -501,7 +622,7 @@ cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0
     if (!activeFile || Object.keys(files).length <= 1) return;
     if (!confirm(`Удалить файл ${activeFile}?`)) return;
     delete files[activeFile];
-    saveJSON(STORAGE_KEYS.files, files);
+    persistProjects();
     activeFile = Object.keys(files)[0];
     renderFiles();
   });
@@ -513,7 +634,7 @@ cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0
     if (!clean) return;
     if (!(clean in files)) files[clean] = '';
     activeFile = clean;
-    saveJSON(STORAGE_KEYS.files, files);
+    persistProjects();
     renderFiles();
   });
 
@@ -521,7 +642,7 @@ cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0
     if (!confirm('Сбросить файлы игры к стартовому шаблону?')) return;
     files = { ...DEFAULT_FILES };
     activeFile = 'index.html';
-    saveJSON(STORAGE_KEYS.files, files);
+    persistProjects();
     renderFiles();
     renderPreview();
   });
@@ -775,26 +896,122 @@ window.getScultaModelUrl = function(name) {
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
 
-  async function runScultaBuild(code, view = 'iso', saveAs = 'model.sculta') {
+  function buildInteractiveViewerHtml(glbBase64) {
+    return `<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+<style>
+  html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#070b14; touch-action:none; font-family:system-ui,sans-serif; }
+  canvas { display:block; width:100%; height:100%; }
+  #hint { position:fixed; top:8px; left:8px; font-size:11px; color:#93c5fd; background:rgba(7,11,20,.65); padding:3px 8px; border-radius:999px; border:1px solid rgba(56,189,248,.25); pointer-events:none; }
+</style>
+</head>
+<body>
+<div id="hint">Вращай пальцем · зум щипком</div>
+<script type="module">
+import * as THREE from 'https://esm.sh/three@0.170.0';
+import { OrbitControls } from 'https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from 'https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#090e1c');
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 1000);
+camera.position.set(6, 5, 6);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 1.6;
+renderer.domElement.addEventListener('pointerdown', () => { controls.autoRotate = false; }, { once: true });
+
+scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.3));
+const dir = new THREE.DirectionalLight(0xffffff, 2.2);
+dir.position.set(8, 12, 6);
+scene.add(dir);
+const rim = new THREE.DirectionalLight(0x38bdf8, 1.1);
+rim.position.set(-8, 4, -8);
+scene.add(rim);
+
+const grid = new THREE.GridHelper(12, 12, 0x334155, 0x1e293b);
+scene.add(grid);
+
+const bin = atob('${glbBase64}');
+const bytes = new Uint8Array(bin.length);
+for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+const blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'model/gltf-binary' }));
+
+new GLTFLoader().load(blobUrl, (gltf) => {
+  const root = gltf.scene;
+  const box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z) || 1;
+  const scale = 4.2 / maxDim;
+  root.scale.setScalar(scale);
+  root.rotation.x = -Math.PI / 2;
+  const box2 = new THREE.Box3().setFromObject(root);
+  const center = box2.getCenter(new THREE.Vector3());
+  root.position.sub(center);
+  root.position.y += box2.getSize(new THREE.Vector3()).y / 2;
+  scene.add(root);
+  controls.target.set(0, box2.getSize(new THREE.Vector3()).y / 2, 0);
+  controls.update();
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+(function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+})();
+</script>
+</body>
+</html>`;
+  }
+
+  async function runScultaBuild(code, view = 'interactive', saveAs = 'model.sculta') {
     const engine = await getScultaEngine();
     const session = engine.createSession();
     try {
       const obs = session.eval(code, { strict: false });
-      const pngBytes = session.exportScenePngBytes(384, view || 'iso');
+      const pngView = view === 'interactive' ? 'iso' : (view || 'iso');
+      const pngBytes = session.exportScenePngBytes(384, pngView);
       const glbBytes = session.exportSceneBytes('glb');
       const stlBytes = session.exportSceneBytes('stl');
 
       lastScultaGlb = glbBytes;
       lastScultaStl = stlBytes;
       const glbName = scultaGlbName(saveAs);
-      scultaModels[glbName] = uint8ToBase64(glbBytes);
+      const glbB64 = uint8ToBase64(glbBytes);
+      scultaModels[glbName] = glbB64;
 
       if (lastScultaPngUrl) URL.revokeObjectURL(lastScultaPngUrl);
       lastScultaPngUrl = bytesToBlobUrl(pngBytes, 'image/png');
 
-      el.scultaPreviewImg.src = lastScultaPngUrl;
-      el.scultaPreviewImg.classList.remove('hidden');
       el.scultaPlaceholder.classList.add('hidden');
+      if (view === 'interactive') {
+        el.scultaPreviewImg.classList.add('hidden');
+        el.scultaViewerFrame.classList.remove('hidden');
+        el.scultaViewerFrame.srcdoc = buildInteractiveViewerHtml(glbB64);
+      } else {
+        el.scultaViewerFrame.classList.add('hidden');
+        el.scultaPreviewImg.src = lastScultaPngUrl;
+        el.scultaPreviewImg.classList.remove('hidden');
+      }
+
       const statsText = `OK · ${glbName} (${(glbBytes.length / 1024).toFixed(1)} KB) · STL ${(stlBytes.length / 1024).toFixed(1)} KB · ${obs.elapsed_ms || 0} ms`;
       el.scultaStats.textContent = statsText;
 
@@ -806,10 +1023,19 @@ window.getScultaModelUrl = function(name) {
 
   el.scultaEditor.value = files['model.sculta'] || DEFAULT_SCULTA_SCRIPT;
 
+  document.querySelectorAll('.sculta-preset-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.preset;
+      if (!SCULTA_PRESETS[key]) return;
+      el.scultaEditor.value = SCULTA_PRESETS[key];
+      el.scultaBuildBtn.click();
+    });
+  });
+
   el.scultaBuildBtn.addEventListener('click', async () => {
     const code = el.scultaEditor.value;
     files['model.sculta'] = code;
-    saveJSON(STORAGE_KEYS.files, files);
+    persistProjects();
     el.scultaStats.textContent = 'Собираю 3D-модель в WASM...';
     try {
       await runScultaBuild(code, el.scultaViewSelect.value);
@@ -974,12 +1200,14 @@ window.getScultaModelUrl = function(name) {
     return queue;
   }
 
-  async function callSingleProvider(provider, messages, allowTools, signal) {
+  async function callSingleProvider(provider, messages, allowTools, signal, onDelta) {
     const url = `${normalizeBaseUrl(provider.baseUrl)}/chat/completions`;
+    const wantStream = typeof onDelta === 'function';
     const body = {
       model: provider.model,
       messages,
       temperature: 0.4,
+      stream: wantStream,
     };
     if (allowTools) {
       body.tools = AGENT_TOOLS;
@@ -1003,13 +1231,71 @@ window.getScultaModelUrl = function(name) {
       throw err;
     }
 
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (wantStream && ct.includes('text/event-stream') && res.body) {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let content = '';
+      const toolCallsMap = {};
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const chunk = JSON.parse(payload);
+            const delta = chunk.choices?.[0]?.delta;
+            if (!delta) continue;
+            if (typeof delta.content === 'string' && delta.content) {
+              content += delta.content;
+              onDelta(content);
+            }
+            if (Array.isArray(delta.tool_calls)) {
+              for (const tc of delta.tool_calls) {
+                const idx = tc.index ?? 0;
+                if (!toolCallsMap[idx]) {
+                  toolCallsMap[idx] = {
+                    id: tc.id || `call_${idx}`,
+                    type: 'function',
+                    function: { name: '', arguments: '' },
+                  };
+                }
+                if (tc.id) toolCallsMap[idx].id = tc.id;
+                if (tc.function?.name) toolCallsMap[idx].function.name += tc.function.name;
+                if (tc.function?.arguments) toolCallsMap[idx].function.arguments += tc.function.arguments;
+              }
+            }
+          } catch {
+            // Игнорируем неполные чанки
+          }
+        }
+      }
+
+      const toolCalls = Object.keys(toolCallsMap)
+        .sort((a, b) => Number(a) - Number(b))
+        .map((k) => toolCallsMap[k]);
+      return {
+        role: 'assistant',
+        content,
+        ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+      };
+    }
+
     const data = await res.json();
     const message = data.choices?.[0]?.message;
     if (!message) throw new Error('Пустой ответ от модели');
     return message;
   }
 
-  async function callWithFailover({ messages, allowTools, signal }) {
+  async function callWithFailover({ messages, allowTools, signal, onDelta }) {
     const queue = getProviderQueue();
     if (queue.length === 0) {
       throw new Error('Не указан ни один API ключ. Открой ⚙ Настройки и добавь ключ apils.in или Google AI Studio.');
@@ -1019,7 +1305,7 @@ window.getScultaModelUrl = function(name) {
     for (const provider of queue) {
       showStatus(`Запрос → ${provider.name} (${provider.model})...`);
       try {
-        const message = await callSingleProvider(provider, messages, allowTools, signal);
+        const message = await callSingleProvider(provider, messages, allowTools, signal, onDelta);
         return { message, providerName: provider.name, model: provider.model };
       } catch (err) {
         if (err.name === 'AbortError') throw err;
@@ -1027,7 +1313,7 @@ window.getScultaModelUrl = function(name) {
         // Если прокси/модель не поддерживает tools — пробуем ещё раз без tools
         if (allowTools && err.status === 400) {
           try {
-            const message = await callSingleProvider(provider, messages, false, signal);
+            const message = await callSingleProvider(provider, messages, false, signal, onDelta);
             return { message, providerName: provider.name, model: provider.model, toolsFallback: true };
           } catch (err2) {
             errors.push(`${provider.name}: ${err2.message}`);
@@ -1243,11 +1529,29 @@ window.getScultaModelUrl = function(name) {
     try {
       const maxSteps = settings.maxSteps || 6;
       for (let step = 0; step < maxSteps; step++) {
+        // Живой стриминг ответа в отдельный пузырь
+        let streamBubble = null;
+        const onDelta = (partialText) => {
+          if (!streamBubble) {
+            streamBubble = document.createElement('div');
+            streamBubble.className = 'msg assistant';
+            el.messages.appendChild(streamBubble);
+          }
+          streamBubble.textContent = partialText;
+          el.messages.scrollTop = el.messages.scrollHeight;
+        };
+
         const res = await callWithFailover({
           messages: apiMessages,
           allowTools: settings.useToolCalling !== false,
           signal: abortController.signal,
+          onDelta,
         });
+
+        if (streamBubble) {
+          streamBubble.remove();
+          streamBubble = null;
+        }
 
         const msg = res.message;
         const toolCalls = msg.tool_calls;
@@ -1321,6 +1625,7 @@ window.getScultaModelUrl = function(name) {
 
   // Init
   renderModelPicker();
+  renderProjects();
   renderChat();
   renderFiles();
   renderPreview();

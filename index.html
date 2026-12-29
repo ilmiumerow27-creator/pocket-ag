@@ -83,20 +83,29 @@
       <!-- 3D SCULTA VIEW -->
       <section id="viewSculta" class="view">
         <div class="preview-toolbar">
-          <button id="scultaBuildBtn" class="btn-sm btn-primary">▶ Собрать 3D</button>
-          <select id="scultaViewSelect" class="btn-sm" title="Ракурс превью">
-            <option value="iso">Ракурс: ISO</option>
-            <option value="quad">Ракурс: 4 вида</option>
-            <option value="front">Спереди</option>
-            <option value="top">Сверху</option>
+          <button id="scultaBuildBtn" class="btn-sm btn-primary">▶ Собрать</button>
+          <select id="scultaViewSelect" class="btn-sm" title="Режим превью">
+            <option value="interactive">3D (вращать)</option>
+            <option value="iso">PNG: ISO</option>
+            <option value="quad">PNG: 4 вида</option>
+            <option value="front">PNG: Спереди</option>
+            <option value="top">PNG: Сверху</option>
           </select>
           <button id="scultaGlbBtn" class="btn-sm">↓ GLB</button>
           <button id="scultaStlBtn" class="btn-sm">↓ STL</button>
         </div>
+        <div class="sculta-presets">
+          <button class="chip sculta-preset-btn" data-preset="robot">🤖 Робот</button>
+          <button class="chip sculta-preset-btn" data-preset="tank">🪖 Танк</button>
+          <button class="chip sculta-preset-btn" data-preset="turret">🔫 Турель</button>
+          <button class="chip sculta-preset-btn" data-preset="heli">🚁 Вертолёт</button>
+          <button class="chip sculta-preset-btn" data-preset="chest">🎁 Сундук</button>
+        </div>
         <div class="sculta-layout">
           <div class="sculta-preview-box">
+            <iframe id="scultaViewerFrame" class="sculta-viewer-frame hidden" sandbox="allow-scripts" title="Интерактивный 3D-просмотрщик"></iframe>
             <img id="scultaPreviewImg" class="sculta-preview-img hidden" alt="Sculta 3D Preview" />
-            <div id="scultaPlaceholder" class="sculta-placeholder">Нажми «▶ Собрать 3D» или попроси агента создать 3D-модель через Sculta</div>
+            <div id="scultaPlaceholder" class="sculta-placeholder">Выбери заготовку или нажми «▶ Собрать» — модельку можно крутить пальцем и сразу использовать в игре</div>
             <div id="scultaStats" class="sculta-stats">Sculta WASM готов</div>
           </div>
           <div class="sculta-editor-wrap">
@@ -111,9 +120,15 @@
 
       <!-- FILES VIEW -->
       <section id="viewFiles" class="view">
+        <div class="project-bar">
+          <select id="projectSelect" class="quick-model project-select" title="Выбор проекта"></select>
+          <button id="newProjectBtn" class="btn-sm btn-primary" title="Новый проект">+ Игра</button>
+          <button id="renameProjectBtn" class="btn-sm" title="Переименовать">✎</button>
+          <button id="deleteProjectBtn" class="btn-sm btn-danger-outline" title="Удалить проект">🗑</button>
+        </div>
         <div class="files-toolbar">
           <button id="newFileBtn" class="btn-sm btn-primary">+ Файл</button>
-          <button id="resetProjectBtn" class="btn-sm btn-danger-outline">Сбросить проект</button>
+          <button id="resetProjectBtn" class="btn-sm btn-danger-outline">Сбросить файлы</button>
         </div>
         <div class="files-layout">
           <div id="fileList" class="file-list"></div>
