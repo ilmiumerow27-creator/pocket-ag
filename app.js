@@ -136,6 +136,11 @@ loop();`,
     useToolCalling: true,
     autoRefinePrompt: true,
     maxSteps: 6,
+    github: {
+      repo: 'ilmiumerow27-creator/pocket-ag',
+      token: '',
+      appName: 'MyGame',
+    },
   };
 
   const DEFAULT_SCULTA_SCRIPT = `units("mm")
@@ -281,6 +286,7 @@ cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0
     reloadPreviewBtn: $('reloadPreviewBtn'),
     fullscreenPreviewBtn: $('fullscreenPreviewBtn'),
     exportHtmlBtn: $('exportHtmlBtn'),
+    cloudApkBtn: $('cloudApkBtn'),
     scultaBuildBtn: $('scultaBuildBtn'),
     scultaViewSelect: $('scultaViewSelect'),
     scultaGlbBtn: $('scultaGlbBtn'),
@@ -308,6 +314,9 @@ cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0
     autoRefinePrompt: $('autoRefinePrompt'),
     useToolCalling: $('useToolCalling'),
     maxSteps: $('maxSteps'),
+    ghRepo: $('ghRepo'),
+    ghToken: $('ghToken'),
+    ghAppName: $('ghAppName'),
     testApiBtn: $('testApiBtn'),
     saveSettingsBtn: $('saveSettingsBtn'),
     settingsStatus: $('settingsStatus'),
@@ -622,6 +631,100 @@ window.getScultaModelUrl = function(name) {
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   });
 
+  function utf8ToBase64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  el.cloudApkBtn.addEventListener('click', async () => {
+    const gh = settings.github || {};
+    const repo = (gh.repo || '').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '');
+    const token = (gh.token || '').trim();
+    const appName = (gh.appName || 'MyGame').trim();
+
+    if (!repo || !token) {
+      openSettings();
+      el.settingsStatus.textContent = 'Для облачной сборки APK укажи GitHub репозиторий и Token (PAT).';
+      return;
+    }
+
+    el.cloudApkBtn.disabled = true;
+    el.cloudApkBtn.textContent = '⏳ Загружаю...';
+    showStatus('Отправляю игру в GitHub Actions для сборки APK...');
+
+    try {
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+      };
+      const filePath = 'builds/latest-game.html';
+      const contentApi = `https://api.github.com/repos/${repo}/contents/${filePath}`;
+
+      // Получаем sha, если файл уже существует
+      let sha;
+      const getRes = await fetch(contentApi, { headers });
+      if (getRes.ok) {
+        const existing = await getRes.json();
+        sha = existing.sha;
+      }
+
+      const html = buildBundledHtml(false);
+      const putBody = {
+        message: `Update game build for APK (${appName})`,
+        content: utf8ToBase64(html),
+        branch: 'main',
+      };
+      if (sha) putBody.sha = sha;
+
+      const putRes = await fetch(contentApi, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify(putBody),
+      });
+      if (!putRes.ok) {
+        const errTxt = await putRes.text().catch(() => '');
+        throw new Error(`Ошибка загрузки в GitHub (${putRes.status}): ${errTxt.slice(0, 140)}`);
+      }
+
+      // Запускаем workflow сборки APK
+      const dispatchRes = await fetch(
+        `https://api.github.com/repos/${repo}/actions/workflows/build-game-apk.yml/dispatches`,
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            ref: 'main',
+            inputs: {
+              app_name: appName,
+              package_id: 'com.pocketag.game',
+            },
+          }),
+        }
+      );
+      if (!dispatchRes.ok) {
+        const errTxt = await dispatchRes.text().catch(() => '');
+        throw new Error(`Не удалось запустить сборку (${dispatchRes.status}): ${errTxt.slice(0, 140)}`);
+      }
+
+      const actionsUrl = `https://github.com/${repo}/actions`;
+      pushChat('system', `📦 Облачная сборка APK («${appName}») запущена! Через 2–3 минуты скачай Game-APK в разделе Actions:\n${actionsUrl}`);
+      showStatus('Сборка APK запущена в GitHub Actions!');
+      window.open(actionsUrl, '_blank', 'noopener');
+    } catch (err) {
+      pushChat('error', `Облачная сборка APK: ${err.message}`);
+      showStatus('');
+    } finally {
+      el.cloudApkBtn.disabled = false;
+      el.cloudApkBtn.textContent = '📦 APK';
+    }
+  });
+
   // Sculta WASM 3D engine
   let scultaEnginePromise = null;
   let lastScultaGlb = null;
@@ -788,6 +891,9 @@ window.getScultaModelUrl = function(name) {
     el.autoRefinePrompt.checked = settings.autoRefinePrompt !== false;
     el.useToolCalling.checked = settings.useToolCalling !== false;
     el.maxSteps.value = settings.maxSteps || 6;
+    el.ghRepo.value = settings.github?.repo || 'ilmiumerow27-creator/pocket-ag';
+    el.ghToken.value = settings.github?.token || '';
+    el.ghAppName.value = settings.github?.appName || 'MyGame';
     el.settingsStatus.textContent = '';
     renderBackupList();
     el.settingsModal.classList.remove('hidden');
@@ -807,6 +913,11 @@ window.getScultaModelUrl = function(name) {
     settings.autoRefinePrompt = el.autoRefinePrompt.checked;
     settings.useToolCalling = el.useToolCalling.checked;
     settings.maxSteps = Math.max(1, Math.min(12, Number(el.maxSteps.value) || 6));
+    settings.github = {
+      repo: el.ghRepo.value.trim(),
+      token: el.ghToken.value.trim(),
+      appName: el.ghAppName.value.trim() || 'MyGame',
+    };
   }
 
   el.openSettingsBtn.addEventListener('click', openSettings);

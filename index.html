@@ -67,7 +67,8 @@
         <div class="preview-toolbar">
           <button id="reloadPreviewBtn" class="btn-sm">↻ Перезапуск</button>
           <button id="fullscreenPreviewBtn" class="btn-sm">⛶ Полный экран</button>
-          <button id="exportHtmlBtn" class="btn-sm btn-primary">↓ Скачать HTML</button>
+          <button id="exportHtmlBtn" class="btn-sm btn-primary">↓ HTML</button>
+          <button id="cloudApkBtn" class="btn-sm">📦 APK</button>
         </div>
         <div class="preview-frame-wrap" id="previewWrap">
           <iframe
@@ -207,6 +208,25 @@
           <label class="field">
             <span>Макс. шагов агента за сообщение</span>
             <input id="maxSteps" type="number" min="1" max="12" value="6" />
+          </label>
+        </div>
+
+        <div class="settings-section">
+          <h3>Облачная сборка APK (GitHub Actions)</h3>
+          <p class="hint">
+            Вставь свой репозиторий и GitHub Token (с правом <code>repo</code> / <code>workflow</code>) — кнопка <strong>📦 APK</strong> на вкладке «Игра» загрузит игру в облако и запустит сборку настоящего <code>.apk</code>.
+          </p>
+          <label class="field">
+            <span>GitHub репозиторий (owner/repo)</span>
+            <input id="ghRepo" type="text" placeholder="ilmiumerow27-creator/pocket-ag" />
+          </label>
+          <label class="field">
+            <span>GitHub Token (PAT)</span>
+            <input id="ghToken" type="password" placeholder="ghp_... / github_pat_..." autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Название игры в APK</span>
+            <input id="ghAppName" type="text" placeholder="MyRobotGame" />
           </label>
         </div>
 
