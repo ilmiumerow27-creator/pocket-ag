@@ -560,6 +560,29 @@ cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0
       }
     }
 
+    // Авто-инжект собранных Sculta .glb моделей в игру (работает и в превью, и в «Скачать HTML»)
+    const modelEntries = Object.entries(scultaModels);
+    if (modelEntries.length > 0) {
+      const jsonMap = JSON.stringify(Object.fromEntries(modelEntries));
+      const scultaBridge = `<script>
+window.SCULTA_MODELS = ${jsonMap};
+window.getScultaModelUrl = function(name) {
+  var key = String(name || '').replace(/^\\.\\//, '');
+  var b64 = window.SCULTA_MODELS[key] || window.SCULTA_MODELS[key.replace(/\\.sculta$/i, '.glb')];
+  if (!b64) return null;
+  var bin = atob(b64);
+  var bytes = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([bytes], { type: 'model/gltf-binary' }));
+};
+</script>`;
+      if (/<head[^>]*>/i.test(html)) {
+        html = html.replace(/<head[^>]*>/i, (m) => m + '\n' + scultaBridge);
+      } else {
+        html = scultaBridge + html;
+      }
+    }
+
     return html;
   }
 
@@ -604,6 +627,24 @@ cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0
   let lastScultaGlb = null;
   let lastScultaStl = null;
   let lastScultaPngUrl = null;
+  // Карта имя.glb -> base64 (автоматически инжектится в игру через window.SCULTA_MODELS)
+  const scultaModels = {};
+
+  function uint8ToBase64(bytes) {
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  function scultaGlbName(saveAs) {
+    const clean = String(saveAs || 'model.sculta').replace(/^\.?\//, '');
+    return clean.toLowerCase().endsWith('.glb')
+      ? clean
+      : clean.replace(/\.sculta$/i, '') + '.glb';
+  }
 
   async function getScultaEngine() {
     if (!scultaEnginePromise) {
@@ -628,7 +669,7 @@ cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
 
-  async function runScultaBuild(code, view = 'iso') {
+  async function runScultaBuild(code, view = 'iso', saveAs = 'model.sculta') {
     const engine = await getScultaEngine();
     const session = engine.createSession();
     try {
@@ -639,16 +680,19 @@ cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0
 
       lastScultaGlb = glbBytes;
       lastScultaStl = stlBytes;
+      const glbName = scultaGlbName(saveAs);
+      scultaModels[glbName] = uint8ToBase64(glbBytes);
+
       if (lastScultaPngUrl) URL.revokeObjectURL(lastScultaPngUrl);
       lastScultaPngUrl = bytesToBlobUrl(pngBytes, 'image/png');
 
       el.scultaPreviewImg.src = lastScultaPngUrl;
       el.scultaPreviewImg.classList.remove('hidden');
       el.scultaPlaceholder.classList.add('hidden');
-      const statsText = `OK · GLB ${(glbBytes.length / 1024).toFixed(1)} KB · STL ${(stlBytes.length / 1024).toFixed(1)} KB · ${obs.elapsed_ms || 0} ms`;
+      const statsText = `OK · ${glbName} (${(glbBytes.length / 1024).toFixed(1)} KB) · STL ${(stlBytes.length / 1024).toFixed(1)} KB · ${obs.elapsed_ms || 0} ms`;
       el.scultaStats.textContent = statsText;
 
-      return { obs, statsText, pngUrl: lastScultaPngUrl, glbBytes, stlBytes };
+      return { obs, statsText, pngUrl: lastScultaPngUrl, glbBytes, stlBytes, glbName };
     } finally {
       session.free();
     }
@@ -894,9 +938,9 @@ cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0
       el.scultaEditor.value = code;
       saveJSON(STORAGE_KEYS.files, files);
       try {
-        const res = await runScultaBuild(code, el.scultaViewSelect.value || 'iso');
-        pushChat('tool', `◆ Sculta 3D: ${saveAs} (${res.statsText})`, undefined, res.pngUrl);
-        return `OK: 3D-модель собрана и сохранена в ${saveAs}. ${res.statsText}. ${res.obs?.text || ''}`.slice(0, 600);
+        const res = await runScultaBuild(code, el.scultaViewSelect.value || 'iso', saveAs);
+        pushChat('tool', `◆ Sculta 3D: ${res.glbName} готов для игры (${res.statsText})`, undefined, res.pngUrl);
+        return `OK: 3D-модель собрана, сохранена в ${saveAs} и АВТОМАТИЧЕСКИ подключена к игре как "${res.glbName}" через window.getScultaModelUrl("${res.glbName}"). Используй Three.js GLTFLoader, чтобы сразу загрузить её в сцену. ${res.statsText}`.slice(0, 600);
       } catch (err) {
         return `ERROR Sculta: ${err.message}`;
       }
@@ -963,13 +1007,24 @@ cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0
 
   function buildSystemPrompt() {
     const fileList = Object.keys(files).sort().join(', ');
+    const modelList = Object.keys(scultaModels).sort().join(', ') || '(пока нет)';
     return `Ты — Pocket Antigravity, мобильный AI-агент для создания и доработки 2D/3D HTML5 игр прямо в браузере телефона.
 Текущие файлы проекта: ${fileList}.
+Собранные 3D-модели Sculta (доступны в игре): ${modelList}.
 Правила:
-1. Пиши чистый, рабочий код без внешних картинок/аудио (используй Canvas, SVG, Web Audio API, Three.js).
+1. Пиши чистый, рабочий код без внешних картинок/аудио (используй Canvas, SVG, Web Audio API, Three.js по CDN).
 2. Всегда делай игру удобной для телефона (touch / pointer события, адаптивный размер Canvas).
 3. Используй инструменты list_files, read_file, write_file, edit_file, sculta_build.
-4. Для 3D-деталей (роботов, танков, турелей, вертолётов, пушек, сундуков) доступен встроенный движок Sculta WASM — инструмент sculta_build(code, save_as). Пример Sculta-Pipe:
+4. Для 3D-объектов (роботов, танков, турелей, вертолётов, пушек, сундуков) ВСЕГДА сначала вызывай sculta_build(code, save_as="robot.sculta"). После этого модель АВТОМАТИЧЕСКИ инжектится в превью и в скачанный HTML как "robot.glb".
+   Как загрузить её в игру (Three.js + GLTFLoader):
+   - Подключи в index.html (ES module):
+     import * as THREE from 'https://esm.sh/three@0.170.0';
+     import { GLTFLoader } from 'https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js';
+   - Загрузи модель:
+     const url = window.getScultaModelUrl('robot.glb');
+     if (url) new GLTFLoader().load(url, (gltf) => scene.add(gltf.scene));
+   (Учти: Sculta строит в mm, поэтому обычно нужен масштаб вроде mesh.scale.setScalar(0.05) и поворот при необходимости.)
+   Пример Sculta-Pipe:
    units("mm")
    body = box(36, 44, 18) | bevel(vertical, 3) | mat("armor", color=(0.2, 0.45, 0.8), metallic=0.6, roughness=0.35)
    turret = cyl(12, 10, z0=18) | mat("steel", color=(0.75, 0.8, 0.88), metallic=0.9, roughness=0.2)
