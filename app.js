@@ -1,0 +1,1158 @@
+(() => {
+  'use strict';
+
+  const STORAGE_KEYS = {
+    settings: 'pocket_ag_settings_v1',
+    files: 'pocket_ag_files_v1',
+    chat: 'pocket_ag_chat_v1',
+  };
+
+  // Модели из белого списка apils.in (ID при необходимости правятся в Настройках)
+  const MODEL_PRESETS = [
+    { label: '💎 Qwen 3.8 Max (основная · ₽3.69/4.92)', model: 'qwen-3.8-max', note: 'топ для кода' },
+    { label: '⚡ Claude Haiku 5.5 (мелкие правки · ₽0.57/2.87)', model: 'claude-haiku-5.5', note: 'самая дешёвая' },
+    { label: '✨ Gemini 3.8 Flash (запасная · ₽2.46/11.08)', model: 'gemini-3.8-flash', note: 'баланс' },
+    { label: '🧠 GLM 5.4 Tier-1 (сложное 3D/баги · ₽5.33/22.96)', model: 'glm-5.4', note: 'умная' },
+    { label: '🛟 Google AI Studio (резерв)', model: '__backup__', note: 'использовать резервный пул' },
+  ];
+
+  const DEFAULT_FILES = {
+    'index.html': `<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Mini Game</title>
+  <link rel="stylesheet" href="game.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="hud">Очки: <span id="score">0</span></div>
+  <script src="game.js"></script>
+</body>
+</html>`,
+    'game.css': `* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #070b14;
+  font-family: system-ui, sans-serif;
+  touch-action: none;
+}
+#game { display: block; width: 100%; height: 100%; }
+#hud {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  color: #38bdf8;
+  font-weight: 700;
+  font-size: 16px;
+  text-shadow: 0 0 8px rgba(56,189,248,.6);
+  pointer-events: none;
+}`,
+    'game.js': `const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+
+let w = 0, h = 0;
+function resize() {
+  w = canvas.width = window.innerWidth;
+  h = canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+const player = { x: w / 2, y: h / 2, r: 16, tx: w / 2, ty: h / 2 };
+const stars = Array.from({ length: 10 }, () => ({
+  x: Math.random() * w,
+  y: Math.random() * h,
+  r: 8 + Math.random() * 6,
+}));
+let score = 0;
+
+function setTarget(clientX, clientY) {
+  player.tx = clientX;
+  player.ty = clientY;
+}
+window.addEventListener('pointermove', (e) => setTarget(e.clientX, e.clientY));
+window.addEventListener('pointerdown', (e) => setTarget(e.clientX, e.clientY));
+
+function loop() {
+  ctx.fillStyle = 'rgba(7, 11, 20, 0.3)';
+  ctx.fillRect(0, 0, w, h);
+
+  player.x += (player.tx - player.x) * 0.14;
+  player.y += (player.ty - player.y) * 0.14;
+
+  // Звёзды
+  for (const s of stars) {
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fill();
+
+    const dx = player.x - s.x;
+    const dy = player.y - s.y;
+    if (Math.hypot(dx, dy) < player.r + s.r) {
+      score += 1;
+      scoreEl.textContent = score;
+      s.x = 20 + Math.random() * Math.max(40, w - 40);
+      s.y = 20 + Math.random() * Math.max(40, h - 40);
+    }
+  }
+
+  // Игрок
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
+  ctx.fillStyle = '#38bdf8';
+  ctx.shadowColor = '#38bdf8';
+  ctx.shadowBlur = 16;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  requestAnimationFrame(loop);
+}
+loop();`,
+  };
+
+  const DEFAULT_SETTINGS = {
+    primary: {
+      name: 'apils.in',
+      baseUrl: 'https://apils.in/v1',
+      apiKey: '',
+      model: 'qwen-3.8-max',
+    },
+    backups: [
+      {
+        name: 'Google AI Studio #1',
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/',
+        apiKey: '',
+        model: 'gemini-flash-lite-latest',
+      },
+    ],
+    useToolCalling: true,
+    autoRefinePrompt: true,
+    maxSteps: 6,
+  };
+
+  const DEFAULT_SCULTA_SCRIPT = `units("mm")
+body = box(36, 44, 18) | bevel(vertical, 3) | mat("armor", color=(0.18, 0.42, 0.78), metallic=0.6, roughness=0.35)
+turret = cyl(12, 10, z0=18) | mat("turret", color=(0.24, 0.28, 0.36), metallic=0.8, roughness=0.25)
+cannon_l = cyl(3, 24, z0=9) | move(-21, 8, 0) | mat("steel", color=(0.78, 0.84, 0.92), metallic=0.9, roughness=0.2)
+cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0.92), metallic=0.9, roughness=0.2)`;
+
+  const AGENT_TOOLS = [
+    {
+      type: 'function',
+      function: {
+        name: 'sculta_build',
+        description: 'Собрать 3D-модель (робота, танка, оружия, сундука и т.д.) через встроенный движок Sculta WASM (язык Sculta-Pipe), отрендерить превью и сохранить в модель проекта.',
+        parameters: {
+          type: 'object',
+          properties: {
+            code: { type: 'string', description: 'Код на языке Sculta-Pipe, например: units("mm")\\nbody = box(30, 40, 15) | bevel(vertical, 3)' },
+            save_as: { type: 'string', description: 'Необязательное имя файла, например robot.sculta' },
+          },
+          required: ['code'],
+        },
+      },
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'list_files',
+        description: 'Показать список файлов проекта',
+        parameters: { type: 'object', properties: {} },
+      },
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'read_file',
+        description: 'Прочитать содержимое файла проекта',
+        parameters: {
+          type: 'object',
+          properties: { path: { type: 'string', description: 'Имя файла, например game.js' } },
+          required: ['path'],
+        },
+      },
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'write_file',
+        description: 'Создать или полностью перезаписать файл проекта',
+        parameters: {
+          type: 'object',
+          properties: {
+            path: { type: 'string', description: 'Имя файла, например game.js' },
+            content: { type: 'string', description: 'Полное содержимое файла' },
+          },
+          required: ['path', 'content'],
+        },
+      },
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'edit_file',
+        description: 'Точечно заменить фрагмент текста в файле',
+        parameters: {
+          type: 'object',
+          properties: {
+            path: { type: 'string' },
+            target: { type: 'string', description: 'Точный существующий текст' },
+            replacement: { type: 'string', description: 'Новый текст' },
+          },
+          required: ['path', 'target', 'replacement'],
+        },
+      },
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'delete_file',
+        description: 'Удалить файл из проекта',
+        parameters: {
+          type: 'object',
+          properties: { path: { type: 'string' } },
+          required: ['path'],
+        },
+      },
+    },
+  ];
+
+  // State
+  const localCfg = window.POCKET_AG_LOCAL_CONFIG || {};
+  const mergedDefaults = {
+    ...DEFAULT_SETTINGS,
+    primary: { ...DEFAULT_SETTINGS.primary, ...(localCfg.primary || {}) },
+    backups: Array.isArray(localCfg.backups) && localCfg.backups.length > 0
+      ? localCfg.backups
+      : DEFAULT_SETTINGS.backups,
+  };
+  let settings = loadJSON(STORAGE_KEYS.settings, null);
+  if (!settings) {
+    settings = mergedDefaults;
+  } else {
+    // Подставляем ключи из config.local.js, если в браузере они ещё пустые
+    if (!settings.primary?.apiKey && localCfg.primary?.apiKey) {
+      settings.primary = { ...settings.primary, ...localCfg.primary };
+    }
+    const hasBackupKey = (settings.backups || []).some((b) => b.apiKey);
+    if (!hasBackupKey && Array.isArray(localCfg.backups) && localCfg.backups.length > 0) {
+      settings.backups = localCfg.backups;
+    }
+  }
+  let files = loadJSON(STORAGE_KEYS.files, { ...DEFAULT_FILES });
+  let chat = loadJSON(STORAGE_KEYS.chat, [
+    {
+      role: 'system',
+      text: 'Привет! Это Pocket Antigravity. Нажми ⚙ вверху, вставь ключ apils.in и (по желанию) резервные ключи Google AI Studio — и опиши игру или правку.',
+    },
+  ]);
+  let activeFile = Object.keys(files)[0] || 'index.html';
+  let lastRuntimeError = null;
+  let abortController = null;
+  let isRunning = false;
+
+  // DOM
+  const $ = (id) => document.getElementById(id);
+  const el = {
+    quickModelSelect: $('quickModelSelect'),
+    openSettingsBtn: $('openSettingsBtn'),
+    statusBar: $('statusBar'),
+    statusText: $('statusText'),
+    messages: $('messages'),
+    errorBanner: $('errorBanner'),
+    errorBannerText: $('errorBannerText'),
+    fixErrorBtn: $('fixErrorBtn'),
+    dismissErrorBtn: $('dismissErrorBtn'),
+    chatForm: $('chatForm'),
+    promptInput: $('promptInput'),
+    sendBtn: $('sendBtn'),
+    stopBtn: $('stopBtn'),
+    previewFrame: $('previewFrame'),
+    previewWrap: $('previewWrap'),
+    previewErrorDot: $('previewErrorDot'),
+    reloadPreviewBtn: $('reloadPreviewBtn'),
+    fullscreenPreviewBtn: $('fullscreenPreviewBtn'),
+    exportHtmlBtn: $('exportHtmlBtn'),
+    scultaBuildBtn: $('scultaBuildBtn'),
+    scultaViewSelect: $('scultaViewSelect'),
+    scultaGlbBtn: $('scultaGlbBtn'),
+    scultaStlBtn: $('scultaStlBtn'),
+    scultaPreviewImg: $('scultaPreviewImg'),
+    scultaPlaceholder: $('scultaPlaceholder'),
+    scultaStats: $('scultaStats'),
+    scultaEditor: $('scultaEditor'),
+    fileList: $('fileList'),
+    activeFileName: $('activeFileName'),
+    fileEditor: $('fileEditor'),
+    saveFileBtn: $('saveFileBtn'),
+    deleteFileBtn: $('deleteFileBtn'),
+    newFileBtn: $('newFileBtn'),
+    resetProjectBtn: $('resetProjectBtn'),
+    settingsModal: $('settingsModal'),
+    settingsBackdrop: $('settingsBackdrop'),
+    closeSettingsBtn: $('closeSettingsBtn'),
+    primaryName: $('primaryName'),
+    primaryBaseUrl: $('primaryBaseUrl'),
+    primaryApiKey: $('primaryApiKey'),
+    primaryModel: $('primaryModel'),
+    backupList: $('backupList'),
+    addBackupBtn: $('addBackupBtn'),
+    autoRefinePrompt: $('autoRefinePrompt'),
+    useToolCalling: $('useToolCalling'),
+    maxSteps: $('maxSteps'),
+    testApiBtn: $('testApiBtn'),
+    saveSettingsBtn: $('saveSettingsBtn'),
+    settingsStatus: $('settingsStatus'),
+  };
+
+  function loadJSON(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function saveJSON(key, val) {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch (e) {
+      console.warn('localStorage error:', e);
+    }
+  }
+
+  function showStatus(text) {
+    if (!text) {
+      el.statusBar.classList.add('hidden');
+      return;
+    }
+    el.statusText.textContent = text;
+    el.statusBar.classList.remove('hidden');
+  }
+
+  function normalizeBaseUrl(url) {
+    return (url || '').trim().replace(/\/+$/, '');
+  }
+
+  // Build quick model select
+  function renderModelPicker() {
+    el.quickModelSelect.innerHTML = '';
+    const current = settings.primary.model;
+    let found = false;
+
+    for (const p of MODEL_PRESETS) {
+      const opt = document.createElement('option');
+      opt.value = p.model;
+      opt.textContent = p.label;
+      if (p.model === current) {
+        opt.selected = true;
+        found = true;
+      }
+      el.quickModelSelect.appendChild(opt);
+    }
+    if (current && !found && current !== '__backup__') {
+      const opt = document.createElement('option');
+      opt.value = current;
+      opt.textContent = `Custom: ${current}`;
+      opt.selected = true;
+      el.quickModelSelect.prepend(opt);
+    }
+  }
+
+  el.quickModelSelect.addEventListener('change', () => {
+    settings.primary.model = el.quickModelSelect.value;
+    saveJSON(STORAGE_KEYS.settings, settings);
+    showStatus(`Модель: ${settings.primary.model === '__backup__' ? 'Резервный пул Google AI Studio' : settings.primary.model}`);
+    setTimeout(() => { if (!isRunning) showStatus(''); }, 1800);
+  });
+
+  // Tabs
+  document.querySelectorAll('.tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.view;
+      document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+      document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+      btn.classList.add('active');
+      $(target).classList.add('active');
+      if (target === 'viewPreview') {
+        el.previewErrorDot.classList.add('hidden');
+        renderPreview();
+      } else if (target === 'viewFiles') {
+        renderFiles();
+      }
+    });
+  });
+
+  // Quick prompt chips
+  document.querySelectorAll('.chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      el.promptInput.value = chip.dataset.prompt;
+      autoResizeTextarea();
+      el.promptInput.focus();
+    });
+  });
+
+  function autoResizeTextarea() {
+    el.promptInput.style.height = 'auto';
+    el.promptInput.style.height = Math.min(el.promptInput.scrollHeight, 120) + 'px';
+  }
+  el.promptInput.addEventListener('input', autoResizeTextarea);
+
+  // Chat rendering
+  function renderChat() {
+    el.messages.innerHTML = '';
+    const hasConversation = chat.some((m) => m.role === 'user' || m.role === 'assistant');
+    if (!hasConversation) {
+      const hero = document.createElement('div');
+      hero.className = 'hero-card';
+      hero.innerHTML = `
+        <div class="hero-badge">✦</div>
+        <h1>Pocket Antigravity</h1>
+        <p>Опиши идею игры или правку — агент сам обновит файлы, запустит превью и поможет починить ошибки.</p>
+        <div class="hero-pills">
+          <span class="hero-pill">apils.in + резерв Google</span>
+          <span class="hero-pill">Живое превью</span>
+          <span class="hero-pill">Экспорт в HTML</span>
+        </div>
+      `;
+      el.messages.appendChild(hero);
+      return;
+    }
+    for (const m of chat) {
+      const div = document.createElement('div');
+      div.className = `msg ${m.role}`;
+      div.textContent = m.text;
+      if (m.imageUrl) {
+        const img = document.createElement('img');
+        img.className = 'msg-img';
+        img.src = m.imageUrl;
+        img.alt = '3D превью';
+        div.appendChild(img);
+      }
+      if (m.meta) {
+        const meta = document.createElement('span');
+        meta.className = 'msg-meta';
+        meta.textContent = m.meta;
+        div.appendChild(meta);
+      }
+      el.messages.appendChild(div);
+    }
+    el.messages.scrollTop = el.messages.scrollHeight;
+  }
+
+  function pushChat(role, text, meta, imageUrl) {
+    chat.push({ role, text, meta, imageUrl });
+    if (chat.length > 60) chat = chat.slice(-60);
+    // Не пишем тяжёлые data-URL картинок в localStorage, чтобы не переполнить лимит
+    const toSave = chat.map((m) => (m.imageUrl ? { ...m, imageUrl: undefined } : m));
+    saveJSON(STORAGE_KEYS.chat, toSave);
+    renderChat();
+  }
+
+  // Files UI
+  function renderFiles() {
+    const names = Object.keys(files).sort();
+    if (!names.includes(activeFile)) activeFile = names[0] || '';
+    el.fileList.innerHTML = '';
+    for (const name of names) {
+      const btn = document.createElement('button');
+      btn.className = `file-pill ${name === activeFile ? 'active' : ''}`;
+      btn.textContent = name;
+      btn.addEventListener('click', () => {
+        activeFile = name;
+        renderFiles();
+      });
+      el.fileList.appendChild(btn);
+    }
+    el.activeFileName.textContent = activeFile || 'нет файлов';
+    el.fileEditor.value = activeFile ? (files[activeFile] || '') : '';
+  }
+
+  el.saveFileBtn.addEventListener('click', () => {
+    if (!activeFile) return;
+    files[activeFile] = el.fileEditor.value;
+    saveJSON(STORAGE_KEYS.files, files);
+    showStatus(`Сохранено: ${activeFile}`);
+    setTimeout(() => { if (!isRunning) showStatus(''); }, 1500);
+  });
+
+  el.deleteFileBtn.addEventListener('click', () => {
+    if (!activeFile || Object.keys(files).length <= 1) return;
+    if (!confirm(`Удалить файл ${activeFile}?`)) return;
+    delete files[activeFile];
+    saveJSON(STORAGE_KEYS.files, files);
+    activeFile = Object.keys(files)[0];
+    renderFiles();
+  });
+
+  el.newFileBtn.addEventListener('click', () => {
+    const name = prompt('Имя нового файла (например weapons.js):');
+    if (!name) return;
+    const clean = name.trim().replace(/^\/+/, '');
+    if (!clean) return;
+    if (!(clean in files)) files[clean] = '';
+    activeFile = clean;
+    saveJSON(STORAGE_KEYS.files, files);
+    renderFiles();
+  });
+
+  el.resetProjectBtn.addEventListener('click', () => {
+    if (!confirm('Сбросить файлы игры к стартовому шаблону?')) return;
+    files = { ...DEFAULT_FILES };
+    activeFile = 'index.html';
+    saveJSON(STORAGE_KEYS.files, files);
+    renderFiles();
+    renderPreview();
+  });
+
+  // Preview bundling
+  function buildBundledHtml(withErrorBridge = true) {
+    let html = files['index.html'] || '<!DOCTYPE html><html><body></body></html>';
+
+    // Inline local CSS <link href="...">
+    html = html.replace(/<link[^>]+href=["']([^"']+)["'][^>]*>/gi, (tag, href) => {
+      if (/^https?:\/\//i.test(href) || !tag.toLowerCase().includes('stylesheet')) return tag;
+      const key = href.replace(/^\.?\//, '');
+      if (key in files) {
+        return `<style>/* ${key} */\n${files[key]}\n</style>`;
+      }
+      return tag;
+    });
+
+    // Inline local JS <script src="..."></script>
+    html = html.replace(/<script[^>]+src=["']([^"']+)["'][^>]*>\s*<\/script>/gi, (tag, src) => {
+      if (/^https?:\/\//i.test(src)) return tag;
+      const key = src.replace(/^\.?\//, '');
+      if (key in files) {
+        const safeJs = files[key].replace(/<\/script>/gi, '<\\/script>');
+        return `<script>/* ${key} */\n${safeJs}\n</script>`;
+      }
+      return tag;
+    });
+
+    if (withErrorBridge) {
+      const bridge = `<script>
+(function(){
+  function send(msg){
+    try { parent.postMessage({ type: 'pocket-ag-error', message: String(msg) }, '*'); } catch(e){}
+  }
+  window.addEventListener('error', function(e){
+    send((e.message || 'Runtime error') + (e.lineno ? ' (строка ' + e.lineno + ')' : ''));
+  });
+  window.addEventListener('unhandledrejection', function(e){
+    send('Promise error: ' + (e.reason && e.reason.message ? e.reason.message : e.reason));
+  });
+})();
+</script>`;
+      if (/<head[^>]*>/i.test(html)) {
+        html = html.replace(/<head[^>]*>/i, (m) => m + '\n' + bridge);
+      } else {
+        html = bridge + html;
+      }
+    }
+
+    return html;
+  }
+
+  function renderPreview() {
+    el.previewFrame.srcdoc = buildBundledHtml(true);
+  }
+
+  window.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'pocket-ag-error') {
+      lastRuntimeError = e.data.message;
+      el.errorBannerText.textContent = `Ошибка игры: ${lastRuntimeError}`;
+      el.errorBanner.classList.remove('hidden');
+      el.previewErrorDot.classList.remove('hidden');
+    }
+  });
+
+  el.reloadPreviewBtn.addEventListener('click', () => {
+    lastRuntimeError = null;
+    el.errorBanner.classList.add('hidden');
+    el.previewErrorDot.classList.add('hidden');
+    renderPreview();
+  });
+
+  el.fullscreenPreviewBtn.addEventListener('click', () => {
+    if (el.previewWrap.requestFullscreen) {
+      el.previewWrap.requestFullscreen().catch(() => {});
+    }
+  });
+
+  el.exportHtmlBtn.addEventListener('click', () => {
+    const html = buildBundledHtml(false);
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'my-game.html';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+
+  // Sculta WASM 3D engine
+  let scultaEnginePromise = null;
+  let lastScultaGlb = null;
+  let lastScultaStl = null;
+  let lastScultaPngUrl = null;
+
+  async function getScultaEngine() {
+    if (!scultaEnginePromise) {
+      scultaEnginePromise = (async () => {
+        const mod = await import('./vendor/sculta/lib/edge.mjs');
+        return mod.loadSculta(fetch('./vendor/sculta/wasm/sculta.wasm'));
+      })();
+    }
+    return scultaEnginePromise;
+  }
+
+  function bytesToBlobUrl(bytes, mime) {
+    return URL.createObjectURL(new Blob([bytes], { type: mime }));
+  }
+
+  function downloadBytes(bytes, filename, mime) {
+    const url = bytesToBlobUrl(bytes, mime);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  async function runScultaBuild(code, view = 'iso') {
+    const engine = await getScultaEngine();
+    const session = engine.createSession();
+    try {
+      const obs = session.eval(code, { strict: false });
+      const pngBytes = session.exportScenePngBytes(384, view || 'iso');
+      const glbBytes = session.exportSceneBytes('glb');
+      const stlBytes = session.exportSceneBytes('stl');
+
+      lastScultaGlb = glbBytes;
+      lastScultaStl = stlBytes;
+      if (lastScultaPngUrl) URL.revokeObjectURL(lastScultaPngUrl);
+      lastScultaPngUrl = bytesToBlobUrl(pngBytes, 'image/png');
+
+      el.scultaPreviewImg.src = lastScultaPngUrl;
+      el.scultaPreviewImg.classList.remove('hidden');
+      el.scultaPlaceholder.classList.add('hidden');
+      const statsText = `OK · GLB ${(glbBytes.length / 1024).toFixed(1)} KB · STL ${(stlBytes.length / 1024).toFixed(1)} KB · ${obs.elapsed_ms || 0} ms`;
+      el.scultaStats.textContent = statsText;
+
+      return { obs, statsText, pngUrl: lastScultaPngUrl, glbBytes, stlBytes };
+    } finally {
+      session.free();
+    }
+  }
+
+  el.scultaEditor.value = files['model.sculta'] || DEFAULT_SCULTA_SCRIPT;
+
+  el.scultaBuildBtn.addEventListener('click', async () => {
+    const code = el.scultaEditor.value;
+    files['model.sculta'] = code;
+    saveJSON(STORAGE_KEYS.files, files);
+    el.scultaStats.textContent = 'Собираю 3D-модель в WASM...';
+    try {
+      await runScultaBuild(code, el.scultaViewSelect.value);
+    } catch (err) {
+      el.scultaStats.textContent = `Ошибка Sculta: ${err.message}`;
+    }
+  });
+
+  el.scultaViewSelect.addEventListener('change', () => {
+    if (lastScultaPngUrl) el.scultaBuildBtn.click();
+  });
+
+  el.scultaGlbBtn.addEventListener('click', async () => {
+    if (!lastScultaGlb) {
+      await el.scultaBuildBtn.click();
+    }
+    if (lastScultaGlb) downloadBytes(lastScultaGlb, 'model.glb', 'model/gltf-binary');
+  });
+
+  el.scultaStlBtn.addEventListener('click', async () => {
+    if (!lastScultaStl) {
+      await el.scultaBuildBtn.click();
+    }
+    if (lastScultaStl) downloadBytes(lastScultaStl, 'model.stl', 'model/stl');
+  });
+
+  el.dismissErrorBtn.addEventListener('click', () => {
+    el.errorBanner.classList.add('hidden');
+  });
+
+  el.fixErrorBtn.addEventListener('click', () => {
+    if (!lastRuntimeError) return;
+    el.errorBanner.classList.add('hidden');
+    const promptText = `В превью игры возникла ошибка: ${lastRuntimeError}. Прочитай нужный файл и почини её.`;
+    sendUserMessage(promptText);
+  });
+
+  // Settings Modal
+  function renderBackupList() {
+    el.backupList.innerHTML = '';
+    settings.backups.forEach((b, idx) => {
+      const card = document.createElement('div');
+      card.className = 'backup-item';
+      card.innerHTML = `
+        <div class="backup-item-head">
+          <strong>Резерв #${idx + 1}</strong>
+          <button type="button" class="btn-sm btn-danger-outline" data-remove="${idx}">Удалить</button>
+        </div>
+        <label class="field"><span>Название</span><input type="text" data-field="name" data-idx="${idx}" value="${escapeAttr(b.name)}" /></label>
+        <label class="field"><span>Base URL</span><input type="url" data-field="baseUrl" data-idx="${idx}" value="${escapeAttr(b.baseUrl)}" /></label>
+        <label class="field"><span>API Key</span><input type="password" data-field="apiKey" data-idx="${idx}" value="${escapeAttr(b.apiKey)}" placeholder="AIza... / sk-..." /></label>
+        <label class="field"><span>Model ID</span><input type="text" data-field="model" data-idx="${idx}" value="${escapeAttr(b.model)}" /></label>
+      `;
+      el.backupList.appendChild(card);
+    });
+
+    el.backupList.querySelectorAll('[data-remove]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.remove);
+        settings.backups.splice(idx, 1);
+        renderBackupList();
+      });
+    });
+
+    el.backupList.querySelectorAll('input[data-field]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const idx = Number(inp.dataset.idx);
+        settings.backups[idx][inp.dataset.field] = inp.value;
+      });
+    });
+  }
+
+  function escapeAttr(v) {
+    return String(v || '').replace(/"/g, '&quot;');
+  }
+
+  function openSettings() {
+    el.primaryName.value = settings.primary.name || 'apils.in';
+    el.primaryBaseUrl.value = settings.primary.baseUrl || '';
+    el.primaryApiKey.value = settings.primary.apiKey || '';
+    el.primaryModel.value = settings.primary.model === '__backup__' ? '' : (settings.primary.model || '');
+    el.autoRefinePrompt.checked = settings.autoRefinePrompt !== false;
+    el.useToolCalling.checked = settings.useToolCalling !== false;
+    el.maxSteps.value = settings.maxSteps || 6;
+    el.settingsStatus.textContent = '';
+    renderBackupList();
+    el.settingsModal.classList.remove('hidden');
+  }
+
+  function closeSettings() {
+    el.settingsModal.classList.add('hidden');
+  }
+
+  function readSettingsFromForm() {
+    settings.primary.name = el.primaryName.value.trim() || 'apils.in';
+    settings.primary.baseUrl = el.primaryBaseUrl.value.trim();
+    settings.primary.apiKey = el.primaryApiKey.value.trim();
+    if (el.primaryModel.value.trim()) {
+      settings.primary.model = el.primaryModel.value.trim();
+    }
+    settings.autoRefinePrompt = el.autoRefinePrompt.checked;
+    settings.useToolCalling = el.useToolCalling.checked;
+    settings.maxSteps = Math.max(1, Math.min(12, Number(el.maxSteps.value) || 6));
+  }
+
+  el.openSettingsBtn.addEventListener('click', openSettings);
+  el.closeSettingsBtn.addEventListener('click', closeSettings);
+  el.settingsBackdrop.addEventListener('click', closeSettings);
+
+  el.addBackupBtn.addEventListener('click', () => {
+    settings.backups.push({
+      name: `Google AI Studio #${settings.backups.length + 1}`,
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/',
+      apiKey: '',
+      model: 'gemini-flash-lite-latest',
+    });
+    renderBackupList();
+  });
+
+  el.saveSettingsBtn.addEventListener('click', () => {
+    readSettingsFromForm();
+    saveJSON(STORAGE_KEYS.settings, settings);
+    renderModelPicker();
+    el.settingsStatus.textContent = 'Настройки сохранены в браузере.';
+    setTimeout(closeSettings, 500);
+  });
+
+  el.testApiBtn.addEventListener('click', async () => {
+    readSettingsFromForm();
+    el.settingsStatus.textContent = 'Проверяю связь...';
+    try {
+      const res = await callWithFailover({
+        messages: [{ role: 'user', content: 'Ответь одним словом: OK' }],
+        allowTools: false,
+      });
+      el.settingsStatus.textContent = `Успешно через ${res.providerName} (${res.model}): ${res.message.content || 'OK'}`;
+    } catch (err) {
+      el.settingsStatus.textContent = `Ошибка: ${err.message}`;
+    }
+  });
+
+  // Provider queue & failover
+  function getProviderQueue() {
+    const queue = [];
+    const preferBackupOnly = settings.primary.model === '__backup__';
+    if (!preferBackupOnly && settings.primary.baseUrl && settings.primary.apiKey && settings.primary.model) {
+      queue.push({ ...settings.primary });
+    }
+    for (const b of settings.backups) {
+      if (b.baseUrl && b.apiKey && b.model) {
+        queue.push({ ...b });
+      }
+    }
+    return queue;
+  }
+
+  async function callSingleProvider(provider, messages, allowTools, signal) {
+    const url = `${normalizeBaseUrl(provider.baseUrl)}/chat/completions`;
+    const body = {
+      model: provider.model,
+      messages,
+      temperature: 0.4,
+    };
+    if (allowTools) {
+      body.tools = AGENT_TOOLS;
+      body.tool_choice = 'auto';
+    }
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${provider.apiKey}`,
+      },
+      body: JSON.stringify(body),
+      signal,
+    });
+
+    if (!res.ok) {
+      const txt = await res.text().catch(() => '');
+      const err = new Error(`${res.status} ${res.statusText}: ${txt.slice(0, 180)}`);
+      err.status = res.status;
+      throw err;
+    }
+
+    const data = await res.json();
+    const message = data.choices?.[0]?.message;
+    if (!message) throw new Error('Пустой ответ от модели');
+    return message;
+  }
+
+  async function callWithFailover({ messages, allowTools, signal }) {
+    const queue = getProviderQueue();
+    if (queue.length === 0) {
+      throw new Error('Не указан ни один API ключ. Открой ⚙ Настройки и добавь ключ apils.in или Google AI Studio.');
+    }
+
+    const errors = [];
+    for (const provider of queue) {
+      showStatus(`Запрос → ${provider.name} (${provider.model})...`);
+      try {
+        const message = await callSingleProvider(provider, messages, allowTools, signal);
+        return { message, providerName: provider.name, model: provider.model };
+      } catch (err) {
+        if (err.name === 'AbortError') throw err;
+
+        // Если прокси/модель не поддерживает tools — пробуем ещё раз без tools
+        if (allowTools && err.status === 400) {
+          try {
+            const message = await callSingleProvider(provider, messages, false, signal);
+            return { message, providerName: provider.name, model: provider.model, toolsFallback: true };
+          } catch (err2) {
+            errors.push(`${provider.name}: ${err2.message}`);
+            continue;
+          }
+        }
+
+        errors.push(`${provider.name}: ${err.message}`);
+      }
+    }
+
+    throw new Error(`Все провайдеры недоступны:\n${errors.join('\n')}`);
+  }
+
+  // Tool execution
+  async function executeTool(name, args) {
+    if (name === 'sculta_build') {
+      const code = String(args.code || '');
+      const saveAs = (args.save_as || 'model.sculta').replace(/^\.?\//, '');
+      if (!code.trim()) return 'ERROR: пустой код Sculta-Pipe';
+      files[saveAs] = code;
+      el.scultaEditor.value = code;
+      saveJSON(STORAGE_KEYS.files, files);
+      try {
+        const res = await runScultaBuild(code, el.scultaViewSelect.value || 'iso');
+        pushChat('tool', `◆ Sculta 3D: ${saveAs} (${res.statsText})`, undefined, res.pngUrl);
+        return `OK: 3D-модель собрана и сохранена в ${saveAs}. ${res.statsText}. ${res.obs?.text || ''}`.slice(0, 600);
+      } catch (err) {
+        return `ERROR Sculta: ${err.message}`;
+      }
+    }
+    if (name === 'list_files') {
+      return Object.keys(files).sort().join('\n') || '(пусто)';
+    }
+    if (name === 'read_file') {
+      const p = (args.path || '').replace(/^\.?\//, '');
+      if (!(p in files)) return `ERROR: файл ${p} не найден`;
+      return files[p];
+    }
+    if (name === 'write_file') {
+      const p = (args.path || '').replace(/^\.?\//, '');
+      if (!p) return 'ERROR: пустое имя файла';
+      files[p] = String(args.content ?? '');
+      activeFile = p;
+      saveJSON(STORAGE_KEYS.files, files);
+      return `OK: записан ${p} (${files[p].length} символов)`;
+    }
+    if (name === 'edit_file') {
+      const p = (args.path || '').replace(/^\.?\//, '');
+      if (!(p in files)) return `ERROR: файл ${p} не найден`;
+      const target = String(args.target ?? '');
+      if (!target || !files[p].includes(target)) {
+        return `ERROR: фрагмент не найден в ${p}`;
+      }
+      files[p] = files[p].replace(target, String(args.replacement ?? ''));
+      saveJSON(STORAGE_KEYS.files, files);
+      return `OK: обновлён ${p}`;
+    }
+    if (name === 'delete_file') {
+      const p = (args.path || '').replace(/^\.?\//, '');
+      if (p in files) {
+        delete files[p];
+        saveJSON(STORAGE_KEYS.files, files);
+        return `OK: удалён ${p}`;
+      }
+      return `ERROR: файл ${p} не найден`;
+    }
+    return `ERROR: неизвестный инструмент ${name}`;
+  }
+
+  // Fallback parser for responses without tool calls
+  // Supports: ```lang file="game.js" ... ```  or  ```js:game.js ... ```
+  function applyCodeBlocksFallback(text) {
+    const applied = [];
+    const re = /```([a-zA-Z0-9_-]+)?(?::([^\s`]+)|\s+file=["']?([^"'\s`]+)["']?)?\s*\n([\s\S]*?)```/g;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const explicitFile = m[2] || m[3];
+      const content = m[4];
+      if (explicitFile) {
+        const clean = explicitFile.trim().replace(/^\.?\//, '');
+        files[clean] = content;
+        applied.push(clean);
+      }
+    }
+    if (applied.length > 0) {
+      saveJSON(STORAGE_KEYS.files, files);
+    }
+    return applied;
+  }
+
+  function buildSystemPrompt() {
+    const fileList = Object.keys(files).sort().join(', ');
+    return `Ты — Pocket Antigravity, мобильный AI-агент для создания и доработки 2D/3D HTML5 игр прямо в браузере телефона.
+Текущие файлы проекта: ${fileList}.
+Правила:
+1. Пиши чистый, рабочий код без внешних картинок/аудио (используй Canvas, SVG, Web Audio API, Three.js).
+2. Всегда делай игру удобной для телефона (touch / pointer события, адаптивный размер Canvas).
+3. Используй инструменты list_files, read_file, write_file, edit_file, sculta_build.
+4. Для 3D-деталей (роботов, танков, турелей, вертолётов, пушек, сундуков) доступен встроенный движок Sculta WASM — инструмент sculta_build(code, save_as). Пример Sculta-Pipe:
+   units("mm")
+   body = box(36, 44, 18) | bevel(vertical, 3) | mat("armor", color=(0.2, 0.45, 0.8), metallic=0.6, roughness=0.35)
+   turret = cyl(12, 10, z0=18) | mat("steel", color=(0.75, 0.8, 0.88), metallic=0.9, roughness=0.2)
+5. Если инструменты недоступны, возвращай файлы блоками вида \`\`\`js:game.js ... \`\`\` или \`\`\`html:index.html ... \`\`\`.
+6. Отвечай кратко и по-русски. После правок коротко напиши, что изменил.`;
+  }
+
+  function setRunning(running) {
+    isRunning = running;
+    el.sendBtn.classList.toggle('hidden', running);
+    el.stopBtn.classList.toggle('hidden', !running);
+    el.promptInput.disabled = running;
+    if (!running) showStatus('');
+  }
+
+  async function refineUserPrompt(rawText, signal) {
+    showStatus('Разбираю идею в чёткое ТЗ...');
+    const refinerMessages = [
+      {
+        role: 'system',
+        content: `Ты — опытный геймдизайнер-редактор. Пользователь пишет сбивчиво (часто голосовым вводом, с опечатками и словами-паразитами).
+Твоя задача: вытащить ВСЁ самое важное, исправить очевидные опечатки голосового ввода (например «рисовая/реализовая пушка» → рельсотрон) и переписать запрос в короткое, чёткое, выполнимое ТЗ для разработчика браузерной игры.
+Формат ответа (только по делу, кратко, по-русски):
+- Жанр и камера: ...
+- Управление (под телефон): ...
+- Ключевые механики: ...
+- Оружие / прокачка / враги / лут (если упоминались): ...
+- Визуал и стиль: ...
+- Что сделать в первую очередь (приоритет для текущей правки): ...
+Не выдумывай лишнего, но если чего-то важного не хватает для играбельности — добавь короткое разумное допущение.`,
+      },
+      { role: 'user', content: rawText },
+    ];
+
+    const res = await callWithFailover({
+      messages: refinerMessages,
+      allowTools: false,
+      signal,
+    });
+    const text = typeof res.message.content === 'string'
+      ? res.message.content.trim()
+      : Array.isArray(res.message.content)
+        ? res.message.content.map((c) => c.text || '').join('').trim()
+        : '';
+    return { text, providerName: res.providerName, model: res.model };
+  }
+
+  async function sendUserMessage(text) {
+    const trimmed = text.trim();
+    if (!trimmed || isRunning) return;
+
+    pushChat('user', trimmed);
+    el.promptInput.value = '';
+    autoResizeTextarea();
+
+    setRunning(true);
+    abortController = new AbortController();
+
+    let effectivePrompt = trimmed;
+    const shouldRefine = settings.autoRefinePrompt !== false && trimmed.length >= 90;
+
+    if (shouldRefine) {
+      try {
+        const refined = await refineUserPrompt(trimmed, abortController.signal);
+        if (refined.text) {
+          effectivePrompt = refined.text;
+          pushChat('spec', refined.text, `${refined.providerName} · ${refined.model}`);
+        }
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          pushChat('system', 'Остановлено.');
+          abortController = null;
+          setRunning(false);
+          return;
+        }
+        // Если рефайнер не сработал — продолжаем с исходным текстом
+        pushChat('system', 'Не удалось переписать промпт — передаю агенту как есть.');
+      }
+    }
+
+    // Компактная история для экономии токенов (15-30 ₽)
+    const recentChat = chat
+      .filter((m) => m.role === 'user' || m.role === 'assistant')
+      .slice(-7)
+      .map((m) => ({ role: m.role, content: m.text }));
+
+    // Подменяем последнее сообщение пользователя на очищенное ТЗ
+    if (shouldRefine && recentChat.length > 0) {
+      const lastUserIdx = [...recentChat].map((m) => m.role).lastIndexOf('user');
+      if (lastUserIdx >= 0) {
+        recentChat[lastUserIdx] = { role: 'user', content: effectivePrompt };
+      }
+    }
+
+    const apiMessages = [
+      { role: 'system', content: buildSystemPrompt() },
+      ...recentChat,
+    ];
+
+    let filesTouched = false;
+
+    try {
+      const maxSteps = settings.maxSteps || 6;
+      for (let step = 0; step < maxSteps; step++) {
+        const res = await callWithFailover({
+          messages: apiMessages,
+          allowTools: settings.useToolCalling !== false,
+          signal: abortController.signal,
+        });
+
+        const msg = res.message;
+        const toolCalls = msg.tool_calls;
+
+        if (toolCalls && toolCalls.length > 0) {
+          apiMessages.push(msg);
+          for (const tc of toolCalls) {
+            const name = tc.function?.name;
+            let args = {};
+            try {
+              args = tc.function?.arguments ? JSON.parse(tc.function.arguments) : {};
+            } catch {
+              args = {};
+            }
+            const result = await executeTool(name, args);
+            if (name === 'write_file' || name === 'edit_file' || name === 'delete_file' || name === 'sculta_build') {
+              filesTouched = true;
+            }
+            if (name !== 'sculta_build') {
+              const summary = result.length > 90 ? result.slice(0, 90) + '…' : result;
+              pushChat('tool', `⚙ ${name}(${args.path || ''}) → ${summary}`);
+            }
+            apiMessages.push({
+              role: 'tool',
+              tool_call_id: tc.id,
+              content: result,
+            });
+          }
+          continue;
+        }
+
+        // Обычный текстовый ответ
+        const content = typeof msg.content === 'string'
+          ? msg.content
+          : Array.isArray(msg.content) ? msg.content.map((c) => c.text || '').join('') : '';
+
+        const applied = applyCodeBlocksFallback(content);
+        if (applied.length > 0) {
+          filesTouched = true;
+          pushChat('tool', `⚙ Применены блоки кода: ${applied.join(', ')}`);
+        }
+
+        pushChat('assistant', content || '(готово)', `${res.providerName} · ${res.model}`);
+        break;
+      }
+
+      if (filesTouched) {
+        renderFiles();
+        renderPreview();
+      }
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        pushChat('system', 'Остановлено.');
+      } else {
+        pushChat('error', err.message);
+      }
+    } finally {
+      abortController = null;
+      setRunning(false);
+    }
+  }
+
+  el.chatForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    sendUserMessage(el.promptInput.value);
+  });
+
+  el.stopBtn.addEventListener('click', () => {
+    if (abortController) abortController.abort();
+  });
+
+  // Init
+  renderModelPicker();
+  renderChat();
+  renderFiles();
+  renderPreview();
+})();

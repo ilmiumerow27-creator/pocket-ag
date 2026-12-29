@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#111622" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Pocket Antigravity</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo-dot"></span>
+        <span class="brand-name">Pocket AG</span>
+      </div>
+
+      <div class="model-picker-wrap">
+        <select id="quickModelSelect" class="quick-model" title="Быстрый выбор модели"></select>
+      </div>
+
+      <button id="openSettingsBtn" class="icon-btn" title="Настройки API" aria-label="Настройки">⚙</button>
+    </header>
+
+    <div id="statusBar" class="status-bar hidden">
+      <span id="statusText"></span>
+    </div>
+
+    <main class="views">
+      <!-- CHAT / AGENT VIEW -->
+      <section id="viewChat" class="view active">
+        <div id="messages" class="messages"></div>
+
+        <div id="errorBanner" class="error-banner hidden">
+          <div class="error-banner-text" id="errorBannerText"></div>
+          <div class="error-banner-actions">
+            <button id="fixErrorBtn" class="btn-sm btn-danger">Починить</button>
+            <button id="dismissErrorBtn" class="btn-sm btn-ghost">×</button>
+          </div>
+        </div>
+
+        <div class="composer-wrap">
+          <div class="quick-chips">
+            <button class="chip" data-prompt="Сделай простую аркадную игру на Canvas с мобильным управлением, очками и рестартом">Новая игра</button>
+            <button class="chip" data-prompt="Добавь звуковые эффекты на Web Audio API (без внешних файлов)">Звуки</button>
+            <button class="chip" data-prompt="Улучши визуал: неон, частицы, плавные анимации и понятный HUD">Улучшить визуал</button>
+            <button class="chip" data-prompt="Добавь удобное сенсорное управление (джойстик/кнопки) для телефона">Тач-управление</button>
+          </div>
+          <form id="chatForm" class="composer">
+            <textarea
+              id="promptInput"
+              rows="1"
+              placeholder="Опиши игру или правку..."
+              autocomplete="off"
+            ></textarea>
+            <button id="sendBtn" type="submit" class="send-btn" title="Отправить">▲</button>
+            <button id="stopBtn" type="button" class="send-btn stop hidden" title="Остановить">■</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- GAME PREVIEW VIEW -->
+      <section id="viewPreview" class="view">
+        <div class="preview-toolbar">
+          <button id="reloadPreviewBtn" class="btn-sm">↻ Перезапуск</button>
+          <button id="fullscreenPreviewBtn" class="btn-sm">⛶ Полный экран</button>
+          <button id="exportHtmlBtn" class="btn-sm btn-primary">↓ Скачать HTML</button>
+        </div>
+        <div class="preview-frame-wrap" id="previewWrap">
+          <iframe
+            id="previewFrame"
+            class="preview-frame"
+            sandbox="allow-scripts allow-pointer-lock allow-modals"
+            title="Превью игры"
+          ></iframe>
+        </div>
+      </section>
+
+      <!-- 3D SCULTA VIEW -->
+      <section id="viewSculta" class="view">
+        <div class="preview-toolbar">
+          <button id="scultaBuildBtn" class="btn-sm btn-primary">▶ Собрать 3D</button>
+          <select id="scultaViewSelect" class="btn-sm" title="Ракурс превью">
+            <option value="iso">Ракурс: ISO</option>
+            <option value="quad">Ракурс: 4 вида</option>
+            <option value="front">Спереди</option>
+            <option value="top">Сверху</option>
+          </select>
+          <button id="scultaGlbBtn" class="btn-sm">↓ GLB</button>
+          <button id="scultaStlBtn" class="btn-sm">↓ STL</button>
+        </div>
+        <div class="sculta-layout">
+          <div class="sculta-preview-box">
+            <img id="scultaPreviewImg" class="sculta-preview-img hidden" alt="Sculta 3D Preview" />
+            <div id="scultaPlaceholder" class="sculta-placeholder">Нажми «▶ Собрать 3D» или попроси агента создать 3D-модель через Sculta</div>
+            <div id="scultaStats" class="sculta-stats">Sculta WASM готов</div>
+          </div>
+          <div class="sculta-editor-wrap">
+            <div class="editor-header">
+              <span>model.sculta (Sculta-Pipe)</span>
+              <span class="sculta-badge">WASM</span>
+            </div>
+            <textarea id="scultaEditor" class="file-editor" spellcheck="false"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- FILES VIEW -->
+      <section id="viewFiles" class="view">
+        <div class="files-toolbar">
+          <button id="newFileBtn" class="btn-sm btn-primary">+ Файл</button>
+          <button id="resetProjectBtn" class="btn-sm btn-danger-outline">Сбросить проект</button>
+        </div>
+        <div class="files-layout">
+          <div id="fileList" class="file-list"></div>
+          <div class="editor-wrap">
+            <div class="editor-header">
+              <span id="activeFileName">index.html</span>
+              <div class="editor-actions">
+                <button id="saveFileBtn" class="btn-sm btn-primary">Сохранить</button>
+                <button id="deleteFileBtn" class="btn-sm btn-danger-outline">Удалить</button>
+              </div>
+            </div>
+            <textarea id="fileEditor" class="file-editor" spellcheck="false"></textarea>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <nav class="tabbar">
+      <button class="tab active" data-view="viewChat">
+        <span class="tab-icon">✦</span>
+        <span>Агент</span>
+      </button>
+      <button class="tab" data-view="viewPreview">
+        <span class="tab-icon">▶</span>
+        <span>Игра</span>
+        <span id="previewErrorDot" class="badge-dot hidden"></span>
+      </button>
+      <button class="tab" data-view="viewSculta">
+        <span class="tab-icon">◆</span>
+        <span>3D</span>
+      </button>
+      <button class="tab" data-view="viewFiles">
+        <span class="tab-icon">⌘</span>
+        <span>Файлы</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="settingsBackdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Настройки API и резерва</h2>
+        <button id="closeSettingsBtn" class="icon-btn" aria-label="Закрыть">×</button>
+      </div>
+      <div class="modal-body">
+        <p class="hint">
+          Ключи хранятся <strong>только в браузере</strong> (localStorage). При ошибках <code>402</code>, <code>429</code>, <code>5xx</code> или сбое сети агент автоматически перейдёт к следующему резервному провайдеру.
+        </p>
+
+        <div class="settings-section">
+          <div class="section-title-row">
+            <h3>Основной (apils.in)</h3>
+          </div>
+          <label class="field">
+            <span>Название</span>
+            <input id="primaryName" type="text" placeholder="apils.in" />
+          </label>
+          <label class="field">
+            <span>Base URL (OpenAI-compatible)</span>
+            <input id="primaryBaseUrl" type="url" placeholder="https://apils.in/v1" />
+          </label>
+          <label class="field">
+            <span>API Key</span>
+            <input id="primaryApiKey" type="password" placeholder="sk-..." autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Model ID</span>
+            <input id="primaryModel" type="text" placeholder="qwen-3.8-max / claude-haiku-5.5" />
+          </label>
+        </div>
+
+        <div class="settings-section">
+          <div class="section-title-row">
+            <h3>Резерв (Google AI Studio и др.)</h3>
+            <button id="addBackupBtn" class="btn-sm btn-primary" type="button">+ Добавить ключ</button>
+          </div>
+          <div id="backupList" class="backup-list"></div>
+        </div>
+
+        <div class="settings-section">
+          <h3>Режим агента</h3>
+          <label class="checkbox-row">
+            <input id="autoRefinePrompt" type="checkbox" checked />
+            <span><strong>Авто-разбор промпта</strong>: длинные/голосовые сообщения сначала превращать в чёткое ТЗ (исправляя опечатки и убирая воду), а потом передавать агенту</span>
+          </label>
+          <label class="checkbox-row">
+            <input id="useToolCalling" type="checkbox" checked />
+            <span>Использовать tool calling (авто-фолбэк на парсинг блоков кода, если прокси не поддерживает tools)</span>
+          </label>
+          <label class="field">
+            <span>Макс. шагов агента за сообщение</span>
+            <input id="maxSteps" type="number" min="1" max="12" value="6" />
+          </label>
+        </div>
+
+        <div class="settings-actions">
+          <button id="testApiBtn" class="btn-sm" type="button">Проверить связь</button>
+          <button id="saveSettingsBtn" class="btn-sm btn-primary" type="button">Сохранить</button>
+        </div>
+        <div id="settingsStatus" class="settings-status"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.local.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
