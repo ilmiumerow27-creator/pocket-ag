@@ -1,16 +1,26 @@
 {
+  "id": "./",
   "name": "Pocket Antigravity",
   "short_name": "PocketAG",
-  "description": "Мобильная AI-студия для создания и доработки браузерных игр",
+  "description": "Мобильная AI-студия для создания и доработки 2D/3D браузерных игр (со встроенным Sculta WASM)",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#0b0e14",
-  "theme_color": "#111622",
+  "orientation": "any",
+  "background_color": "#070a12",
+  "theme_color": "#0f1524",
   "icons": [
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%230b0e14'/%3E%3Cpath d='M96 32l44 108-44-24-44 24z' fill='%2338bdf8'/%3E%3Ccircle cx='96' cy='92' r='12' fill='%230b0e14'/%3E%3C/svg%3E",
+      "src": "icon-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml"
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }
