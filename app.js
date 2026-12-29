@@ -7,10 +7,10 @@
     chat: 'pocket_ag_chat_v1',
   };
 
-  // Модели из белого списка apils.in (ID при необходимости правятся в Настройках)
+  // Модели из белого списка apils.in (точные ID из GET /v1/models)
   const MODEL_PRESETS = [
-    { label: '💎 Qwen 3.8 Max (основная · ₽3.69/4.92)', model: 'qwen-3.8-max', note: 'топ для кода' },
-    { label: '⚡ Claude Haiku 5.5 (мелкие правки · ₽0.57/2.87)', model: 'claude-haiku-5.5', note: 'самая дешёвая' },
+    { label: '💎 Qwen 3.8 Max (основная · ₽3.69/4.92)', model: 'qwen3.8-max', note: 'топ для кода' },
+    { label: '⚡ Claude Haiku 5.5 (мелкие правки · ₽0.57/2.87)', model: 'claude-haiku-5-5', note: 'самая дешёвая' },
     { label: '✨ Gemini 3.8 Flash (запасная · ₽2.46/11.08)', model: 'gemini-3.8-flash', note: 'баланс' },
     { label: '🧠 GLM 5.4 Tier-1 (сложное 3D/баги · ₽5.33/22.96)', model: 'glm-5.4', note: 'умная' },
     { label: '🛟 Google AI Studio (резерв)', model: '__backup__', note: 'использовать резервный пул' },
@@ -123,7 +123,7 @@ loop();`,
       name: 'apils.in',
       baseUrl: 'https://apils.in/v1',
       apiKey: '',
-      model: 'qwen-3.8-max',
+      model: 'qwen3.8-max',
     },
     backups: [
       {
@@ -252,6 +252,9 @@ cannon_r = cyl(3, 24, z0=9) | move(21, 8, 0) | mat("steel", color=(0.78, 0.84, 0
       settings.backups = localCfg.backups;
     }
   }
+  // Миграция старых slug-идентификаторов моделей apils.in
+  if (settings.primary?.model === 'qwen-3.8-max') settings.primary.model = 'qwen3.8-max';
+  if (settings.primary?.model === 'claude-haiku-5.5') settings.primary.model = 'claude-haiku-5-5';
   let files = loadJSON(STORAGE_KEYS.files, { ...DEFAULT_FILES });
   let chat = loadJSON(STORAGE_KEYS.chat, [
     {
